@@ -1,0 +1,4 @@
+torch>=2.0
+pennylane==0.36.0
+autoray<0.7
+numpy
