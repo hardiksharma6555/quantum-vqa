@@ -63,6 +63,9 @@ def main():
     print(f"Quantum params:  {model.n_quantum_params():,}")
 
     optim = torch.optim.Adam(model.parameters(), lr=args.lr)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optim, T_max=args.epochs, eta_min=args.lr * 0.01
+    )
     loss_fn = nn.CrossEntropyLoss()
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -84,9 +87,11 @@ def main():
                 print(f"epoch {epoch} step {step}/{len(train_dl)} "
                       f"loss={running/step:.4f}")
         val_acc = evaluate(model, val_dl, device)
+        scheduler.step()
         dt = time.time() - t0
         print(f"[epoch {epoch}] train_loss={running/len(train_dl):.4f} "
-              f"val_acc={val_acc:.3f}  time={dt:.1f}s")
+              f"val_acc={val_acc:.3f}  lr={optim.param_groups[0]['lr']:.5f}  "
+              f"time={dt:.1f}s")
         if val_acc > best:
             best = val_acc
             torch.save(model.state_dict(), args.out)

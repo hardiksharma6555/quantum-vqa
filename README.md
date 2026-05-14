@@ -31,7 +31,10 @@ pip install -r requirements.txt
 # (a) Run inference using the bundled pre-trained checkpoint
 python infer.py --ckpt checkpoints/qvqa.pt --n-samples 3
 
-# (b) Or run the one-shot end-to-end demo (train -> infer -> save PNGs)
+# (b) Run the chain-of-thought reasoning demo
+python cot_infer.py --ckpt checkpoints/qvqa.pt --n-samples 3
+
+# (c) Or run the one-shot end-to-end demo (train -> infer -> save PNGs)
 python demo.py
 ```
 
@@ -80,6 +83,52 @@ with `diff_method="backprop"`.
 
 ---
 
+## Training recipe
+
+`train.py` uses:
+- **Adam** optimiser (lr=3e-3 default)
+- **Cosine-annealing** learning-rate schedule
+  ([`CosineAnnealingLR`](https://pytorch.org/docs/stable/generated/torch.optim.lr_scheduler.CosineAnnealingLR.html)),
+  decaying from `lr` to `lr / 100` over the full run
+- Cross-entropy loss
+- 60/20/20-style synthetic train/val/test split
+
+```bash
+python train.py --epochs 25 --batch-size 32 --lr 3e-3
+```
+
+## Chain-of-Thought (CoT) inference
+
+`cot_infer.py` chains the three forensic questions into a single reasoning
+pass:
+
+```
+Step 1 — "Where does the artifact appear?"     -> region
+Step 2 — "What kind of manipulation is it?"    -> manipulation type
+Step 3 — "Given (region, manip), real or fake?" -> verdict
+Step 4 — assemble a natural-language explanation using all three answers
+```
+
+Example output:
+
+```
+=== Sample 0  (truth: auth=fake, manip=noise, loc=center) ===
+  Step 1 — region :  center  (p=0.64)
+  Step 2 — manip  :  noise   (p=0.71)
+  Step 3 — verdict:  fake    (p=0.92)
+  Explanation:
+    "The model first localised an anomaly in the center region, then
+     classified it as 'noise' (cue: high-frequency speckle inconsistent
+     with natural sensor noise); the final verdict is therefore 'fake'."
+```
+
+This is "structured CoT": the quantum classifier is small and non-generative,
+so we induce reasoning by **chaining its own intermediate answers** rather
+than asking an LLM to think step-by-step. The same wiring can be replaced by
+true token-level CoT once you swap in an actual LLM decoder.
+
+---
+
 ## Sample output
 
 After `python demo.py` (12 epochs, ~80 s CPU):
@@ -118,6 +167,7 @@ quantum-vqa/
 ├── dataset.py          # SyntheticVQADataset (synthetic forensic VQA)
 ├── train.py            # Training loop (Adam + CE)
 ├── infer.py            # Interactive multi-question inference
+├── cot_infer.py        # Chain-of-Thought structured forensic reasoning
 ├── demo.py             # One-shot: train -> save -> infer -> save PNGs
 ├── checkpoints/
 │   └── qvqa.pt         # bundled pretrained checkpoint (108 KB)
